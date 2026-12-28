@@ -1,11 +1,1388 @@
 <!DOCTYPE html>
-<html>
+<html lang="ms">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-    <meta http-equiv="Refresh" content="0; url='https://example.com/'" />
-    <script>window.location.replace("https://example.com/");</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Camera Gate v23</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; min-height:100vh; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background:#06090f;
+    color:#cfd8e3;
+    overflow-x:hidden;
+  }
+
+  /* Latar belakang gambar gelap + blur */
+  .bg-blur-layer {
+    position:fixed; inset:-24px; z-index:-2;
+    background:
+      radial-gradient(circle at 50% 18%, rgba(220,20,40,0.55) 0%, rgba(120,8,18,0.28) 32%, rgba(6,9,15,0.96) 68%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='900' height='1600' viewBox='0 0 900 1600'><rect width='900' height='1600' fill='%23070910'/><circle cx='450' cy='270' r='210' fill='%23c8102e'/><circle cx='450' cy='270' r='185' fill='%23e61936'/><path d='M0 780 L170 660 L280 720 L390 610 L520 710 L660 590 L790 690 L900 620 L900 1600 L0 1600 Z' fill='%230b0d14'/><path d='M0 1020 L220 880 L400 960 L580 860 L760 980 L900 900 L900 1600 L0 1600 Z' fill='%230d1019'/><path d='M120 420 C280 320 620 320 780 420' fill='none' stroke='%23101522' stroke-width='18' stroke-dasharray='26 16'/><path d='M60 560 C260 470 640 470 840 560' fill='none' stroke='%23111624' stroke-width='14' stroke-dasharray='22 14'/><polygon points='450,230 462,258 492,260 468,280 476,310 450,292 424,310 432,280 408,260 438,258' fill='%231a060b'/></svg>") center/cover no-repeat;
+    filter: blur(14px) brightness(0.62) saturate(1.08);
+    transform: scale(1.08);
+    pointer-events: none;
+  }
+  .bg-vignette {
+    position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background: linear-gradient(180deg, rgba(4,7,13,0.52) 0%, rgba(6,10,18,0.72) 55%, rgba(4,7,12,0.92) 100%);
+  }
+
+  /* ========== PAGE SYSTEM ========== */
+  .page {
+    display:none; min-height:100vh; width:100%;
+    flex-direction:column; align-items:center; padding:16px 14px 96px; gap:14px;
+  }
+  .page.active { display:flex; }
+
+  /* ========== AUTH SCREEN ========== */
+  #pageAuth { justify-content:center; padding:18px 16px 90px; }
+  .auth-shell {
+    width:100%; max-width:400px;
+    background: rgba(10, 15, 25, 0.88);
+    border: 1px solid rgba(74, 118, 178, 0.38);
+    border-radius: 22px;
+    padding: 24px 20px 20px;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.65), inset 0 1px 0 rgba(130,180,255,0.12);
+    display:flex; flex-direction:column; gap:15px;
+  }
+  .auth-brand { display:flex; flex-direction:column; align-items:center; gap:9px; }
+  .brand-mark {
+    width:62px; height:62px; border-radius:18px;
+    background: linear-gradient(145deg, #15243d, #0b1322);
+    border: 1px solid rgba(88, 166, 255, 0.45);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow: 0 6px 20px rgba(31,111,235,0.24);
+  }
+  .auth-title { font-size:22px; font-weight:900; margin:0; letter-spacing:1px; color:#f1f6fc; }
+  .auth-title span { color:#58a6ff; }
+  .auth-sub { font-size:12.5px; color:#94a3b8; margin:0; text-align:center; line-height:1.5; }
+
+  .auth-tabs {
+    display:flex; background:#080d16; border:1px solid #243247;
+    border-radius:13px; padding:4px; gap:4px;
+  }
+  .auth-tab {
+    flex:1; padding:10px; border-radius:9px; border:0; background:transparent;
+    color:#8da0b8; font-size:13.5px; font-weight:800; cursor:pointer;
+  }
+  .auth-tab.active {
+    background: linear-gradient(180deg, #2563eb, #1d4ed8);
+    color:#fff; box-shadow: 0 4px 14px rgba(37,99,235,0.38);
+  }
+
+  .auth-field { display:flex; flex-direction:column; gap:5px; margin-bottom:10px; }
+  .auth-field label {
+    font-size:11px; color:#8ea2ba; font-weight:700;
+    text-transform:uppercase; letter-spacing:.8px; padding-left:2px;
+  }
+  .pass-wrap { position:relative; display:flex; align-items:center; }
+  .pass-wrap input { width:100%; padding-right:46px; }
+  .eye-btn {
+    position:absolute; right:6px; top:50%; transform:translateY(-50%);
+    width:36px; height:36px; border:0; border-radius:8px;
+    background:transparent; color:#8ea2ba; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; padding:0;
+  }
+  .eye-btn:hover, .eye-btn:active { background:rgba(88,166,255,0.12); color:#79c0ff; }
+  .eye-btn svg { width:20px; height:20px; display:block; }
+
+  .auth-field input {
+    padding:12px 14px; font-size:15px; border-radius:11px;
+    border:1px solid #28374d; background:#070c15; color:#f1f6fc; outline:none;
+  }
+  .auth-field input:focus {
+    border-color:#3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.18);
+  }
+  .auth-submit {
+    width:100%; padding:13px; border-radius:12px; border:0;
+    font-size:14.5px; font-weight:900; cursor:pointer;
+    background: linear-gradient(90deg, #2563eb, #3b82f6);
+    color:#fff; box-shadow: 0 6px 18px rgba(37,99,235,0.32);
+  }
+  .auth-submit:active { opacity:.88; }
+  .auth-msg { min-height:20px; font-size:12.5px; text-align:center; color:#ff8f8f; font-weight:700; line-height:1.4; }
+  .auth-msg.ok { color:#7ee787; }
+
+  /* ========== MAINTENANCE SCREEN ========== */
+  #maintScreen {
+    position:fixed; inset:0; z-index:9700;
+    background: rgba(4, 7, 13, 0.94);
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  #maintScreen.show { display:flex; }
+  .maint-card {
+    width:100%; max-width:390px;
+    background: linear-gradient(180deg, #111827 0%, #0a0f1b 100%);
+    border:1px solid #d97706;
+    border-radius:20px;
+    padding:28px 22px 24px;
+    display:flex; flex-direction:column; align-items:center; gap:14px;
+    text-align:center;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.78);
+  }
+  .maint-icon {
+    width:66px; height:66px; border-radius:50%;
+    background:#3b2408; border:1px solid #f59e0b;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .maint-title {
+    font-size:22px; font-weight:900; color:#fbbf24; margin:0;
+    letter-spacing:2px; text-transform:uppercase;
+  }
+  .maint-sub {
+    font-size:14px; font-weight:800; color:#f8fafc; margin:0; line-height:1.45;
+  }
+  .maint-info {
+    font-size:12.5px; color:#94a3b8; margin:0; line-height:1.5;
+  }
+  .wa-btn {
+    display:flex; align-items:center; justify-content:center; gap:9px;
+    width:100%; padding:13px 16px; border-radius:12px;
+    background:#16a34a; color:#fff; font-size:14.5px; font-weight:900;
+    text-decoration:none; margin-top:4px;
+  }
+  .wa-btn:active { opacity:.86; }
+  .wa-btn svg { width:22px; height:22px; }
+
+  /* ========== BAN SCREEN ========== */
+  #banScreen {
+    position:fixed; inset:0; z-index:9600;
+    background: rgba(5, 3, 6, 0.92);
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  #banScreen.show { display:flex; }
+  .ban-card {
+    width:100%; max-width:375px;
+    background: linear-gradient(180deg, #170c0e 0%, #0c0709 100%);
+    border:1px solid #b91c1c; border-radius:20px;
+    padding:26px 20px 22px;
+    display:flex; flex-direction:column; align-items:center; gap:14px;
+    text-align:center; box-shadow: 0 18px 46px rgba(0,0,0,0.75);
+  }
+  .ban-title {
+    font-size:19px; font-weight:900; color:#ff6b6b; margin:0;
+    letter-spacing:1.2px; text-transform:uppercase;
+  }
+  .ban-rows { width:100%; display:flex; flex-direction:column; gap:10px; }
+  .ban-row {
+    background:#1b1012; border:1px solid #4c1d1d;
+    border-radius:12px; padding:11px 13px; text-align:left;
+  }
+  .ban-row .k { font-size:10.5px; color:#a18f91; text-transform:uppercase; letter-spacing:.8px; font-weight:700; }
+  .ban-row .v { font-size:15.5px; color:#ffd8a8; font-weight:800; margin-top:3px; }
+  .ban-row .v.reason { color:#ffa198; font-weight:600; font-size:13.5px; line-height:1.45; }
+
+  /* ========== TOPBAR & PANELS ========== */
+  .topbar {
+    width:100%; max-width:760px;
+    display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+    background: rgba(11, 17, 28, 0.88);
+    border:1px solid rgba(74, 118, 178, 0.34);
+    border-radius:14px; padding:11px 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .who { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .who-user { font-size:14px; font-weight:800; color:#f1f6fc; }
+  .id-pill {
+    font-size:11px; padding:3px 9px; border-radius:8px;
+    background:#070c15; border:1px solid #2b3c55;
+    color:#58a6ff; font-family:monospace; font-weight:800;
+  }
+  .role-pill { font-size:10px; padding:3px 9px; border-radius:10px; font-weight:900; text-transform:uppercase; letter-spacing:.7px; }
+  .role-member   { background:#1e293b; color:#94a3b8; border:1px solid #334155; }
+  .role-premium  { background:#1d4ed8; color:#fff; }
+  .role-admin    { background:#15803d; color:#fff; }
+  .role-bigadmin { background:#7c3aed; color:#fff; }
+  .role-god      { background:#b91c1c; color:#fff; }
+  .role-boss     { background: linear-gradient(90deg,#ca8a04,#eab308); color:#000; }
+  .role-developer{ background: linear-gradient(90deg,#4f46e5,#2563eb); color:#fff; }
+
+  .panel {
+    width:100%; max-width:760px;
+    background: rgba(11, 17, 28, 0.86);
+    border:1px solid rgba(65, 98, 145, 0.36);
+    border-radius:15px; padding:15px;
+    display:flex; flex-direction:column; gap:11px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.42);
+  }
+  .panel h2 { font-size:13.5px; margin:0; color:#8ea4bf; font-weight:800; text-transform:uppercase; letter-spacing:.7px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input, select {
+    padding:10px 12px; font-size:14.5px; border-radius:9px;
+    border:1px solid #28374d; background:#070c15; color:#f1f6fc;
+    flex:1; min-width:120px; outline:none;
+  }
+  input:focus, select:focus { border-color:#3b82f6; }
+  button {
+    padding:9px 15px; border:0; border-radius:9px;
+    background: linear-gradient(180deg, #2563eb, #1d4ed8);
+    color:#fff; font-size:13px; font-weight:800; cursor:pointer;
+  }
+  button:active { opacity:.86; }
+  button.green { background:#15803d; }
+  button.red { background:#b91c1c; }
+  button.gray { background:#243247; color:#d7e2f0; }
+  button.purple { background:#6d28d9; }
+  button.torch { background:#854d0e; }
+  button.torch.on { background:#eab308; color:#000; }
+  button.lock { background:#6d28d9; }
+  button.lock.on { background:#ca8a04; color:#000; }
+  button.maint { background:#b45309; color:#fff; }
+  button.maint.on { background:#dc2626; color:#fff; }
+  button:disabled { background:#161f2e; color:#5c6b80; cursor:default; }
+  video { width:100%; max-width:660px; border-radius:10px; background:#000; display:none; }
+  .status {
+    padding:8px 12px; border-radius:9px;
+    background:#070c15; border:1px solid #243247;
+    font-size:12px; color:#a9b8cb; line-height:1.45;
+  }
+  .status.live { background:#1d4ed8; color:#fff; border-color:#3b82f6; }
+  .status.err  { background:#4c1414; color:#ffa8a8; border-color:#7f1d1d; }
+  .status.ok   { background:#123b22; color:#86efac; border-color:#166534; }
+  .status.warn { background:#47360d; color:#fde68a; border-color:#854d0e; }
+  .hide { display:none !important; }
+  .badge { font-size:10px; padding:3px 8px; border-radius:9px; background:#1e293b; color:#94a3b8; text-transform:uppercase; letter-spacing:1px; }
+  .paircode {
+    font-size:32px; letter-spacing:10px; font-family:monospace; color:#58a6ff;
+    background:#070c15; border:1px dashed #314461; border-radius:10px;
+    padding:14px; text-align:center; user-select:all; font-weight:800;
+  }
+  .cam-toggle { display:flex; gap:8px; }
+  .cam-toggle button { flex:1; }
+  .cam-toggle button.active { background:#15803d; }
+  .note { font-size:11.5px; color:#8ea2ba; line-height:1.5; }
+
+  /* ========== DEVELOPER PAGE ========== */
+  #pageDev { background:transparent; align-items:center; }
+  .dev-top {
+    width:100%; max-width:760px;
+    display:flex; align-items:center; justify-content:space-between;
+    background: rgba(11, 17, 28, 0.9);
+    border:1px solid rgba(88, 166, 255, 0.34);
+    border-radius:14px; padding:12px 15px;
+  }
+  .dev-top h2 { margin:0; font-size:17px; color:#79c0ff; font-weight:900; letter-spacing:.5px; }
+  .dev-card {
+    width:100%; max-width:760px;
+    background: rgba(11, 17, 28, 0.88);
+    border:1px solid rgba(65, 98, 145, 0.36);
+    border-radius:15px; padding:15px;
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .dev-card h3 { margin:0; font-size:12.5px; color:#8ea4bf; text-transform:uppercase; letter-spacing:.8px; font-weight:800; }
+  .dev-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .dev-table th, .dev-table td { padding:8px 6px; border-bottom:1px solid #1c283a; text-align:left; }
+  .dev-table th { color:#8ea4bf; font-weight:800; font-size:10.5px; text-transform:uppercase; }
+  .dev-table select { padding:4px 6px; font-size:11.5px; min-width:auto; border-radius:6px; }
+  .dev-table button { padding:4px 9px; font-size:11px; border-radius:6px; }
+
+  /* ========== ROBOT AI ========== */
+  #robotFab {
+    position:fixed; right:16px; bottom:16px; z-index:8500;
+    width:64px; height:64px; cursor:pointer; user-select:none;
+    filter: drop-shadow(0 6px 16px rgba(0,0,0,0.65));
+  }
+  #robotFab svg { width:100%; height:100%; display:block; }
+  #robotBubble {
+    position:fixed; right:88px; bottom:26px; z-index:8501;
+    background: linear-gradient(90deg, #2563eb, #4f46e5);
+    color:#fff; padding:8px 14px; border-radius:14px;
+    font-size:15px; font-weight:900; letter-spacing:1px;
+    display:none; box-shadow:0 6px 18px rgba(0,0,0,0.5);
+  }
+  #robotBubble.show { display:block; animation: popBubble .22s ease; }
+  @keyframes popBubble { from { transform:scale(.72); opacity:0; } to { transform:scale(1); opacity:1; } }
+
+  #robotModal {
+    position:fixed; inset:0; z-index:8800; background:rgba(2,5,10,0.82);
+    display:none; align-items:flex-end; justify-content:flex-end; padding:14px;
+  }
+  #robotModal.show { display:flex; }
+  .robot-card {
+    width:100%; max-width:365px; max-height:76vh; overflow:auto;
+    background:#0b111d; border:1px solid #2d405e; border-radius:18px;
+    padding:14px; display:flex; flex-direction:column; gap:10px;
+    box-shadow: 0 14px 38px rgba(0,0,0,0.65);
+  }
+  .robot-head { display:flex; align-items:center; justify-content:space-between; }
+  .robot-head h3 { margin:0; font-size:15px; color:#79c0ff; font-weight:900; }
+  .robot-head button { padding:4px 10px; font-size:12px; background:#243247; }
+  .robot-say-row { display:flex; align-items:center; gap:10px; }
+  .robot-avatar-sm { width:42px; height:42px; flex:none; }
+  .robot-speech {
+    flex:1; background:#070c15; border:1px solid #2b3c55; border-radius:12px;
+    padding:10px 12px; font-size:14px; font-weight:900; color:#79c0ff;
+  }
+  .robot-topic { display:flex; gap:8px; flex-wrap:wrap; }
+  .robot-topic button { font-size:11.5px; padding:6px 11px; background:#182334; }
+  .robot-topic button.active { background:#2563eb; }
+  .robot-msg {
+    background:#070c15; border:1px solid #243247; border-radius:10px;
+    padding:10px 12px; font-size:12.5px; line-height:1.55; color:#cfd8e3;
+  }
+  .robot-msg b { color:#79c0ff; }
+
+  /* ========== LOCK OVERLAY ========== */
+  #lockOverlay {
+    position:fixed; inset:0; z-index:9999; background:#04070d;
+    display:none; align-items:center; justify-content:center; padding:16px; overflow:auto;
+  }
+  #lockOverlay.show { display:flex; }
+  .lock-card {
+    width:100%; max-width:360px; background:#0c1320; border:1px solid #2b3f5c;
+    border-radius:20px; padding:24px 20px 20px;
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+    box-shadow: 0 18px 44px rgba(0,0,0,0.72);
+  }
+  .lock-title { font-size:19px; font-weight:900; color:#f1f6fc; margin:0; }
+  .lock-sub { font-size:12.5px; color:#8ea2ba; margin:0; text-align:center; line-height:1.45; }
+  .pin-dots { display:flex; gap:10px; justify-content:center; margin:2px 0; height:18px; }
+  .pin-dot { width:13px; height:13px; border-radius:50%; background:#192436; border:1px solid #304564; }
+  .pin-dot.on { background:#58a6ff; border-color:#58a6ff; }
+  .pin-dot.err { background:#ff6b6b; border-color:#ff6b6b; }
+  .keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; width:100%; }
+  .key {
+    height:52px; border-radius:12px; background:#132033; border:1px solid #2b3e5a;
+    color:#f1f6fc; font-size:21px; font-weight:800;
+    display:flex; align-items:center; justify-content:center; cursor:pointer; user-select:none;
+  }
+  .key:active { background:#1c2e48; }
+  .key.act { background:#182334; color:#94a3b8; font-size:14px; }
+  .lock-actions { display:flex; gap:10px; width:100%; }
+  .lock-btn { flex:1; height:44px; border-radius:10px; font-size:14px; font-weight:800; border:0; cursor:pointer; }
+  .lock-btn.unlock { background:#15803d; color:#fff; }
+  .lock-btn.clear { background:#243247; color:#d7e2f0; }
+  #lockError { min-height:18px; font-size:12.5px; text-align:center; color:#ffa198; font-weight:700; }
+  .pin-length-hint { font-size:11px; color:#6b7f99; }
+</style>
 </head>
-<body style="margin:0;padding:0;background-color:#ffffff;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;">
-    Redirecting...
+<body>
+<div class="bg-blur-layer"></div>
+<div class="bg-vignette"></div>
+
+<!-- ================= AUTH PAGE ================= -->
+<div id="pageAuth" class="page active">
+  <div class="auth-shell">
+    <div class="auth-brand">
+      <div class="brand-mark">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4z"/>
+          <circle cx="12" cy="12" r="2.4"/>
+        </svg>
+      </div>
+      <h2 class="auth-title">CAMERA <span>GATE</span></h2>
+      <p class="auth-sub">Sistem kawalan kamera berpasangan. Log masuk atau daftar akaun untuk meneruskan.</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" type="button">Login</button>
+      <button class="auth-tab" id="tabRegister" type="button">Register</button>
+    </div>
+
+    <form id="loginForm" autocomplete="off">
+      <div class="auth-field">
+        <label>Username</label>
+        <input id="loginUser" type="text" placeholder="Masukkan username" autocomplete="username">
+      </div>
+      <div class="auth-field">
+        <label>Password</label>
+        <div class="pass-wrap">
+          <input id="loginPass" type="password" placeholder="Masukkan password" autocomplete="current-password">
+          <button class="eye-btn" id="toggleLoginPass" type="button" aria-label="Tunjuk atau sembunyi password">
+            <svg id="eyeLoginIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <button class="auth-submit" id="btnLogin" type="submit">Log Masuk</button>
+    </form>
+
+    <form id="registerForm" class="hide" autocomplete="off">
+      <div class="auth-field">
+        <label>Username baru</label>
+        <input id="regUser" type="text" placeholder="Pilih username" autocomplete="off">
+      </div>
+      <div class="auth-field">
+        <label>Password baru</label>
+        <div class="pass-wrap">
+          <input id="regPass" type="password" placeholder="Pilih password" autocomplete="new-password">
+          <button class="eye-btn" id="toggleRegPass" type="button" aria-label="Tunjuk atau sembunyi password">
+            <svg id="eyeRegIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <button class="auth-submit" id="btnRegister" type="submit">Daftar Akaun</button>
+    </form>
+
+    <div class="auth-msg" id="authMsg"></div>
+  </div>
+</div>
+
+<!-- ================= MAINTENANCE SCREEN ================= -->
+<div id="maintScreen">
+  <div class="maint-card">
+    <div class="maint-icon">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+      </svg>
+    </div>
+    <h2 class="maint-title">MAINTENANCE</h2>
+    <p class="maint-sub">SERVER DI OFF SEMENTARA</p>
+    <p class="maint-info">INFO SELANJUTNYA DI SALURAN WHATSAPP</p>
+    <a class="wa-btn" href="https://whatsapp.com/channel/0029VbEtxtS1yT2FN7aQK317" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.8 14.03c-.24.68-1.4 1.3-1.93 1.35-.53.05-1.03.24-3.47-.72-2.93-1.16-4.77-4.15-4.91-4.34-.14-.19-1.17-1.56-1.17-2.98 0-1.42.74-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39.01.56.02.18.01.42-.07.66.5.24.58.82 2 .89 2.14.07.14.12.31.02.5-.09.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.29-.13.58.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.27.09 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.68-.17 1.36z"/>
+      </svg>
+      WHATSAPP
+    </a>
+  </div>
+</div>
+
+<!-- ================= BAN SCREEN ================= -->
+<div id="banScreen">
+  <div class="ban-card">
+    <div style="width:60px;height:60px;border-radius:50%;background:#2a0c0c;border:1px solid #da3633;display:flex;align-items:center;justify-content:center;">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9"/>
+        <line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </div>
+    <h2 class="ban-title">Acc Anda Kena Banned</h2>
+    <div class="ban-rows">
+      <div class="ban-row">
+        <div class="k">Duration Banned</div>
+        <div class="v" id="banDuration">-</div>
+      </div>
+      <div class="ban-row">
+        <div class="k">Alasan</div>
+        <div class="v reason" id="banReason">-</div>
+      </div>
+    </div>
+    <button class="gray" id="banBackBtn" type="button" style="width:100%;">Kembali ke Login</button>
+  </div>
+</div>
+
+<!-- ================= MAIN APP PAGE ================= -->
+<div id="pageApp" class="page">
+  <div class="topbar">
+    <div class="who">
+      <span class="who-user" id="whoUser">-</span>
+      <span class="id-pill" id="whoId">ID: -</span>
+      <span class="role-pill role-member" id="whoRole">MEMBER</span>
+    </div>
+    <div class="row" style="gap:6px;">
+      <button class="purple" id="devPanelBtn" type="button" style="display:none;padding:7px 12px;font-size:12px;">Developer Panel</button>
+      <button class="gray" id="logoutBtn" type="button" style="padding:7px 12px;font-size:12px;">Logout</button>
+    </div>
+  </div>
+
+  <h1 style="font-size:17px;margin:2px 0 0;letter-spacing:1.2px;color:#e6f0ff;">CAMERA GATE v23</h1>
+
+  <div id="modePanel" class="panel">
+    <h2>Pilih Peranan Peranti</h2>
+    <div class="row">
+      <button class="green" id="pickA" type="button">Saya Fon A (Jana Kod + Kawal)</button>
+      <button id="pickB" type="button">Saya Fon B (Pair + Stream Kamera)</button>
+    </div>
+    <div class="status">
+      <b>Fon A</b>: jana kod, kawal kamera sendiri, akses kamera Fon B, Torchlight, Lock Device.<br>
+      <b>Fon B</b>: masukkan kod, pair, stream kamera.
+    </div>
+  </div>
+
+  <!-- SELF TEST -->
+  <div id="selfTestPanel" class="panel" style="border-color:#854d0e;">
+    <div class="row"><h2 style="color:#facc15;">Ujian Kendiri Peranti</h2><span class="badge">Self</span></div>
+    <div class="note">Uji Torchlight dan Lock Device terus pada peranti ini tanpa pairing.</div>
+    <div class="row">
+      <button class="torch" id="stTorchBtn" type="button">Torchlight: OFF</button>
+      <button class="lock" id="stLockBtn" type="button">Lock Device: OFF</button>
+      <button class="green" id="stStartCamBtn" type="button">Hidupkan Kamera Ujian</button>
+      <button class="red" id="stStopCamBtn" type="button" disabled>Matikan Kamera Ujian</button>
+    </div>
+    <div class="status" id="stStatus">kamera ujian belum dihidupkan</div>
+    <video id="stPreview" playsinline muted></video>
+  </div>
+
+  <!-- FON A -->
+  <div id="panelA" class="panel hide">
+    <div class="row"><h2>Fon A - Pengawal</h2><span class="badge">Fon A</span></div>
+    <h2>1. Kod Pairing</h2>
+    <div class="paircode" id="pairCodeA">------</div>
+    <div class="row">
+      <button id="copyCodeBtn" type="button" disabled>Copy Kod</button>
+      <button class="red" id="newCodeBtn" type="button">Kod Baru</button>
+    </div>
+    <div class="status" id="codeStatus">menyambung broker...</div>
+
+    <h2>2. Kamera Sendiri</h2>
+    <div class="cam-toggle">
+      <button id="selfFrontBtn" type="button">Depan</button>
+      <button id="selfBackBtn" type="button">Belakang</button>
+    </div>
+    <div class="row">
+      <button class="green" id="selfStartBtn" type="button">Hidupkan</button>
+      <button class="red" id="selfStopBtn" type="button" disabled>Matikan</button>
+    </div>
+    <div class="status" id="selfStatus">kamera sendiri belum dihidupkan</div>
+    <video id="selfPreview" playsinline muted></video>
+
+    <h2>3. Kamera Fon B (selepas pairing)</h2>
+    <div class="cam-toggle">
+      <button id="remoteFrontBtn" type="button">Depan</button>
+      <button id="remoteBackBtn" type="button">Belakang</button>
+    </div>
+    <div class="row">
+      <button class="torch" id="torchBtn" type="button" disabled>Torchlight: OFF</button>
+      <button class="lock" id="lockDeviceBtn" type="button" disabled>Lock Device: OFF</button>
+      <button class="red" id="remoteStopBtn" type="button" disabled>Stop Kamera Fon B</button>
+    </div>
+    <div class="status" id="remoteStatus">belum pairing</div>
+    <video id="remoteVideo" playsinline muted autoplay></video>
+
+    <h2>4. PIN Kunci Fon B</h2>
+    <div class="row">
+      <input id="pinInputA" type="text" inputmode="numeric" placeholder="PIN 4-8 digit"
+             maxlength="8" autocomplete="off" style="letter-spacing:4px;text-align:center;">
+      <button id="setPinBtn" type="button" disabled>Set PIN</button>
+    </div>
+    <div class="status" id="pinStatusA">PIN belum ditetapkan - default 0000</div>
+  </div>
+
+  <!-- FON B -->
+  <div id="panelB" class="panel hide">
+    <div class="row"><h2>Fon B - Sasaran</h2><span class="badge">Fon B</span></div>
+    <h2>1. Masukkan Kod Pairing</h2>
+    <div class="row">
+      <input id="pairInputB" type="text" placeholder="KOD DARI FON A"
+             maxlength="6" autocomplete="off" style="letter-spacing:6px;text-align:center;text-transform:uppercase;">
+      <button id="pairBtnB" type="button">Pair</button>
+    </div>
+    <div class="status" id="pairStatusB">masukkan kod dari Fon A</div>
+
+    <h2>2. Kamera Fon B</h2>
+    <div class="cam-toggle">
+      <button id="bFrontBtn" type="button">Depan</button>
+      <button id="bBackBtn" type="button">Belakang</button>
+    </div>
+    <div class="row">
+      <button class="green" id="bStartBtn" type="button" disabled>Hidupkan Kamera</button>
+      <button class="red" id="bStopBtn" type="button" disabled>Matikan Kamera</button>
+    </div>
+    <div class="status" id="bStatus">kamera belum dihidupkan</div>
+    <div class="status" id="bTorchStatus">Torchlight: tiada</div>
+    <div class="note">Stream melalui WebRTC direct track. Bila dikunci, skrin PIN penuh muncul.</div>
+    <video id="bPreview" playsinline muted autoplay></video>
+  </div>
+</div>
+
+<!-- ================= DEVELOPER PANEL PAGE ================= -->
+<div id="pageDev" class="page">
+  <div class="dev-top">
+    <h2>Developer Panel</h2>
+    <div class="row" style="gap:6px;">
+      <button class="gray" id="devSyncBtn" type="button" style="padding:7px 12px;font-size:12px;">Sync Cloud</button>
+      <button class="gray" id="devBackBtn" type="button" style="padding:7px 12px;font-size:12px;">Kembali</button>
+    </div>
+  </div>
+
+  <!-- MAINTENANCE CONTROL -->
+  <div class="dev-card" style="border-color:#b45309;">
+    <h3 style="color:#fbbf24;">0. Server Maintenance</h3>
+    <div class="note">Bila Maintenance ON, semua akaun selain DEVELOPER akan disekat oleh skrin MAINTENANCE. DEVELOPER kekal boleh masuk.</div>
+    <div class="row">
+      <button class="maint" id="devMaintBtn" type="button">Server Maintenance: OFF</button>
+    </div>
+    <div class="status" id="devMaintMsg">Status: Server Online (Normal)</div>
+  </div>
+
+  <!-- BAN -->
+  <div class="dev-card">
+    <h3>1. Ban Akaun</h3>
+    <div class="note">Ban menggunakan Username atau ID. Berfungsi merentas semua fon apabila Sync Cloud aktif.</div>
+    <div class="row">
+      <input id="devTarget" type="text" placeholder="Username atau ID sasaran" autocomplete="off">
+      <input id="devBanDays" type="number" min="1" value="7" placeholder="Hari" style="max-width:92px;flex:none;">
+    </div>
+    <div class="row">
+      <input id="devBanReason" type="text" placeholder="Alasan ban (contoh: menyalahgunakan sistem)" autocomplete="off">
+    </div>
+    <div class="row">
+      <button class="red" id="devBanBtn" type="button">Ban Akaun</button>
+      <button class="green" id="devUnbanBtn" type="button">Buka Ban</button>
+    </div>
+    <div class="status" id="devMsg">sedia</div>
+  </div>
+
+  <!-- ROLE -->
+  <div class="dev-card">
+    <h3>2. Tukar Role</h3>
+    <div class="row">
+      <input id="devRoleTarget" type="text" placeholder="Username atau ID" autocomplete="off">
+      <select id="devRoleSelect">
+        <option value="MEMBER">MEMBER</option>
+        <option value="PREMIUM">PREMIUM</option>
+        <option value="ADMIN">ADMIN</option>
+        <option value="BIG ADMIN">BIG ADMIN</option>
+        <option value="GOD">GOD</option>
+        <option value="BOSS">BOSS</option>
+      </select>
+      <button class="purple" id="devSetRoleBtn" type="button">Set Role</button>
+    </div>
+    <div class="status" id="devRoleMsg">pilih username/ID dan role</div>
+  </div>
+
+  <!-- ACCOUNTS TABLE -->
+  <div class="dev-card">
+    <h3>3. Senarai Akaun</h3>
+    <table class="dev-table">
+      <thead>
+        <tr><th>ID</th><th>Username</th><th>Role</th><th>Status</th><th>Tindakan</th></tr>
+      </thead>
+      <tbody id="devTableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ================= ROBOT AI ================= -->
+<div id="robotBubble">HAI!</div>
+<div id="robotFab" title="Tanya Robot AI">
+  <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="rgrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#388bfd"/>
+        <stop offset="100%" stop-color="#4f46e5"/>
+      </linearGradient>
+    </defs>
+    <line x1="60" y1="18" x2="60" y2="34" stroke="#58a6ff" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="60" cy="14" r="6" fill="#79c0ff"/>
+    <rect x="10" y="48" width="12" height="26" rx="6" fill="#17263d" stroke="#58a6ff" stroke-width="2"/>
+    <rect x="98" y="48" width="12" height="26" rx="6" fill="#17263d" stroke="#58a6ff" stroke-width="2"/>
+    <rect x="22" y="30" width="76" height="62" rx="22" fill="url(#rgrad)" stroke="#79c0ff" stroke-width="2.5"/>
+    <rect x="34" y="44" width="52" height="32" rx="14" fill="#070c15" stroke="#58a6ff" stroke-width="2"/>
+    <circle cx="48" cy="60" r="5" fill="#79c0ff"/>
+    <circle cx="72" cy="60" r="5" fill="#79c0ff"/>
+    <rect id="robotMouth" x="52" y="70" width="16" height="3" rx="1.5" fill="#79c0ff"/>
+    <rect x="50" y="92" width="20" height="8" fill="#1c2c45"/>
+    <rect x="30" y="100" width="60" height="16" rx="8" fill="#0e1625" stroke="#58a6ff" stroke-width="2"/>
+  </svg>
+</div>
+
+<div id="robotModal">
+  <div class="robot-card">
+    <div class="robot-head">
+      <h3>Robot AI</h3>
+      <button id="robotClose" type="button">Tutup</button>
+    </div>
+    <div class="robot-say-row">
+      <svg class="robot-avatar-sm" viewBox="0 0 120 120">
+        <rect x="22" y="30" width="76" height="62" rx="22" fill="#1f6feb" stroke="#79c0ff" stroke-width="3"/>
+        <rect x="34" y="44" width="52" height="32" rx="14" fill="#070c15"/>
+        <circle cx="48" cy="60" r="5" fill="#79c0ff"/>
+        <circle cx="72" cy="60" r="5" fill="#79c0ff"/>
+        <rect x="52" y="70" width="16" height="3" rx="1.5" fill="#79c0ff"/>
+      </svg>
+      <div class="robot-speech" id="robotSpeech">HAI!</div>
+    </div>
+    <div class="robot-topic">
+      <button data-topic="register" class="active" type="button">Cara Register</button>
+      <button data-topic="login" type="button">Cara Login</button>
+      <button data-topic="pair" type="button">Cara Pairing</button>
+      <button data-topic="lock" type="button">Lock &amp; Torch</button>
+    </div>
+    <div class="robot-msg" id="robotMsg"></div>
+  </div>
+</div>
+
+<!-- ================= LOCK OVERLAY ================= -->
+<div id="lockOverlay">
+  <div class="lock-card">
+    <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#a371f7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="11" width="14" height="9" rx="2"/>
+      <path d="M8 11V8a4 4 0 0 1 8 0v3"/>
+    </svg>
+    <h2 class="lock-title">Peranti Dikunci</h2>
+    <p class="lock-sub">Masukkan PIN yang ditetapkan oleh pengawal untuk membuka kunci.</p>
+    <div class="pin-dots" id="lockPinDots"></div>
+    <div class="pin-length-hint" id="pinLengthHint">4 digit</div>
+    <div class="keypad" id="lockKeypad">
+      <button class="key" data-num="1" type="button">1</button>
+      <button class="key" data-num="2" type="button">2</button>
+      <button class="key" data-num="3" type="button">3</button>
+      <button class="key" data-num="4" type="button">4</button>
+      <button class="key" data-num="5" type="button">5</button>
+      <button class="key" data-num="6" type="button">6</button>
+      <button class="key" data-num="7" type="button">7</button>
+      <button class="key" data-num="8" type="button">8</button>
+      <button class="key" data-num="9" type="button">9</button>
+      <button class="key act" id="lockClearBtn" type="button">C</button>
+      <button class="key" data-num="0" type="button">0</button>
+      <button class="key act" id="lockBackBtn" type="button">DEL</button>
+    </div>
+    <div class="lock-actions">
+      <button class="lock-btn clear" id="lockClearAll" type="button">Kosongkan</button>
+      <button class="lock-btn unlock" id="lockSubmitBtn" type="button">Buka Kunci</button>
+    </div>
+    <div id="lockError"></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+/* =====================================================================
+   CAMERA GATE v23
+   - Password toggle mata (tunjuk/sembunyi) pada Login & Register.
+   - Server Maintenance ON/OFF di Developer Panel.
+     * Bila ON: semua akaun selain DEVELOPER disekat oleh skrin
+       MAINTENANCE -> SERVER DI OFF SEMENTARA + butang WHATSAPP.
+     * DEVELOPER (VELLARA / ID 1) kekal boleh masuk & matikan.
+     * Status maintenance disegerak ke Firebase (cg23_settings/maintenance).
+   - Sinkronisasi akaun awan cg23_accounts.
+   ===================================================================== */
+
+const FIREBASE_CONFIG = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:xxxxxxxxxxxxxxxx"
+};
+
+let cloudDB = null;
+let cloudEnabled = false;
+try {
+  if (FIREBASE_CONFIG.databaseURL && !FIREBASE_CONFIG.databaseURL.includes("YOUR_PROJECT")) {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    cloudDB = firebase.database();
+    cloudEnabled = true;
+  }
+} catch (e) { cloudEnabled = false; }
+
+const $ = (id) => document.getElementById(id);
+const DB_USERS = "cg23_users";
+const DB_SESSION = "cg23_session";
+const DB_MAINT = "cg23_maintenance";
+
+/* ---------- Maintenance helpers ---------- */
+function loadMaintLocal() {
+  return localStorage.getItem(DB_MAINT) === "1";
+}
+function saveMaintLocal(on) {
+  localStorage.setItem(DB_MAINT, on ? "1" : "0");
+}
+async function cloudGetMaint() {
+  if (!cloudEnabled) return null;
+  try {
+    const snap = await cloudDB.ref("cg23_settings/maintenance").once("value");
+    return snap.exists() ? !!snap.val() : null;
+  } catch (e) { return null; }
+}
+async function cloudSetMaint(on) {
+  if (!cloudEnabled) return;
+  try { await cloudDB.ref("cg23_settings/maintenance").set(!!on); } catch (e) {}
+}
+
+/* ---------- Users helpers ---------- */
+function loadUsers() { try { return JSON.parse(localStorage.getItem(DB_USERS)) || {}; } catch { return {}; } }
+function saveUsers(u) { localStorage.setItem(DB_USERS, JSON.stringify(u)); }
+
+function seedDeveloper() {
+  const users = loadUsers(); let changed = false;
+  if (!users["VELLARA"]) { users["VELLARA"] = { username: "VELLARA", password: "444", role: "DEVELOPER", id: "1", banned: null }; changed = true; }
+  else { users["VELLARA"].id = "1"; users["VELLARA"].role = "DEVELOPER"; changed = true; }
+  Object.values(users).forEach(u => { if (!u.id) { u.id = String(Math.floor(10000000 + Math.random() * 90000000)); changed = true; } });
+  if (changed) saveUsers(users);
+}
+seedDeveloper();
+
+async function cloudSetAccount(acc) { if (!cloudEnabled) return; try { await cloudDB.ref("cg23_accounts/" + acc.username).set(acc); } catch (e) {} }
+async function cloudGetAccount(username) { if (!cloudEnabled) return null; try { const snap = await cloudDB.ref("cg23_accounts/" + username).once("value"); return snap.exists() ? snap.val() : null; } catch (e) { return null; } }
+async function cloudFetchAllAccounts() { if (!cloudEnabled) return null; try { const snap = await cloudDB.ref("cg23_accounts").once("value"); return snap.exists() ? snap.val() : {}; } catch (e) { return null; } }
+async function cloudFindByUserOrId(key) {
+  if (!cloudEnabled) return null;
+  try {
+    const all = await cloudFetchAllAccounts(); if (!all) return null;
+    const k = String(key || "").trim();
+    if (all[k]) return all[k];
+    return Object.values(all).find(u => String(u.id) === k) || null;
+  } catch (e) { return null; }
+}
+async function mergeCloudToLocal() {
+  const all = await cloudFetchAllAccounts(); if (!all) return;
+  const users = loadUsers();
+  Object.values(all).forEach(u => { if (u && u.username) users[u.username] = u; });
+  saveUsers(users);
+}
+async function findAccountByUserOrId(key) {
+  const k = String(key || "").trim(); if (!k) return null;
+  const users = loadUsers();
+  if (users[k]) return users[k];
+  const byId = Object.values(users).find(u => String(u.id) === k);
+  if (byId) return byId;
+  const cloudAcc = await cloudFindByUserOrId(k);
+  if (cloudAcc) { users[cloudAcc.username] = cloudAcc; saveUsers(users); return cloudAcc; }
+  return null;
+}
+
+function getSession() { try { return JSON.parse(localStorage.getItem(DB_SESSION)); } catch { return null; } }
+function setSession(u) { if (!u) localStorage.removeItem(DB_SESSION); else localStorage.setItem(DB_SESSION, JSON.stringify({ username: u.username })); }
+function currentUser() { const s = getSession(); if (!s) return null; return loadUsers()[s.username] || null; }
+function showPage(name) { ["pageAuth", "pageApp", "pageDev"].forEach(p => $(p).classList.toggle("active", p === name)); }
+
+/* ---------- Password toggle mata ---------- */
+const EYE_OPEN = `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>`;
+const EYE_OFF = `<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/>`;
+
+function setupPassToggle(btnId, inputId, iconId) {
+  const btn = $(btnId), input = $(inputId), icon = $(iconId);
+  btn.onclick = () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    icon.innerHTML = show ? EYE_OFF : EYE_OPEN;
+  };
+}
+setupPassToggle("toggleLoginPass", "loginPass", "eyeLoginIcon");
+setupPassToggle("toggleRegPass", "regPass", "eyeRegIcon");
+
+/* ---------- Maintenance screen ---------- */
+function showMaintScreen(show) {
+  $("maintScreen").classList.toggle("show", !!show);
+}
+
+/* ================= AUTH ================= */
+$("tabLogin").onclick = () => {
+  $("tabLogin").classList.add("active"); $("tabRegister").classList.remove("active");
+  $("loginForm").classList.remove("hide"); $("registerForm").classList.add("hide");
+  $("authMsg").textContent = ""; $("authMsg").className = "auth-msg";
+};
+$("tabRegister").onclick = () => {
+  $("tabRegister").classList.add("active"); $("tabLogin").classList.remove("active");
+  $("registerForm").classList.remove("hide"); $("loginForm").classList.add("hide");
+  $("authMsg").textContent = ""; $("authMsg").className = "auth-msg";
+};
+
+$("registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const u = $("regUser").value.trim(); const p = $("regPass").value.trim(); const msg = $("authMsg");
+  if (u.length < 3) { msg.textContent = "Username minimum 3 aksara"; msg.className = "auth-msg"; return; }
+  if (p.length < 3) { msg.textContent = "Password minimum 3 aksara"; msg.className = "auth-msg"; return; }
+  const users = loadUsers();
+  if (users[u] || Object.values(users).some(x => x.username.toLowerCase() === u.toLowerCase())) {
+    msg.textContent = "Username sudah wujud"; msg.className = "auth-msg"; return;
+  }
+  const cloudExisting = await cloudGetAccount(u);
+  if (cloudExisting) { msg.textContent = "Username sudah wujud di awan"; msg.className = "auth-msg"; return; }
+  const newId = String(Math.floor(10000000 + Math.random() * 90000000));
+  const acc = { username: u, password: p, role: "MEMBER", id: newId, banned: null };
+  users[u] = acc; saveUsers(users); await cloudSetAccount(acc);
+  msg.textContent = `Pendaftaran berjaya. ID anda: ${newId}. Sila log masuk.`; msg.className = "auth-msg ok";
+  $("regUser").value = ""; $("regPass").value = "";
+  setTimeout(() => { $("tabLogin").click(); $("loginUser").value = u; }, 300);
+});
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const u = $("loginUser").value.trim(); const p = $("loginPass").value.trim(); const msg = $("authMsg");
+  const users = loadUsers(); let acc = users[u];
+  if (!acc) { const cloudAcc = await cloudGetAccount(u); if (cloudAcc) { acc = cloudAcc; users[u] = acc; saveUsers(users); } }
+  if (!acc || acc.password !== p) { msg.textContent = "Username atau password salah"; msg.className = "auth-msg"; return; }
+
+  // Semak ban
+  if (acc.banned && acc.banned.until > Date.now()) { showBanScreen(acc.banned); return; }
+  if (acc.banned) { acc.banned = null; saveUsers(users); await cloudSetAccount(acc); }
+
+  // Semak maintenance: hanya DEVELOPER dibenarkan bila ON
+  let maintOn = loadMaintLocal();
+  const cloudMaint = await cloudGetMaint();
+  if (cloudMaint !== null) { maintOn = cloudMaint; saveMaintLocal(maintOn); }
+  const role = (acc.role || "MEMBER").toUpperCase();
+  if (maintOn && role !== "DEVELOPER") {
+    showMaintScreen(true);
+    return;
+  }
+  setSession(acc);
+  enterApp(acc);
+});
+
+function showBanScreen(b) {
+  const daysLeft = Math.max(1, Math.ceil((b.until - Date.now()) / 86400000));
+  $("banDuration").textContent = `${b.days} hari (${daysLeft} hari lagi)`;
+  $("banReason").textContent = b.reason || "-";
+  $("banScreen").classList.add("show");
+}
+$("banBackBtn").onclick = () => { $("banScreen").classList.remove("show"); setSession(null); };
+
+function enterApp(acc) {
+  $("banScreen").classList.remove("show");
+  $("maintScreen").classList.remove("show");
+  $("whoUser").textContent = acc.username;
+  $("whoId").textContent = "ID: " + acc.id;
+  const role = (acc.role || "MEMBER").toUpperCase();
+  const roleEl = $("whoRole");
+  roleEl.textContent = role;
+  roleEl.className = "role-pill role-" + role.replace(" ", "");
+  if (role === "DEVELOPER") $("devPanelBtn").style.display = "inline-block";
+  else $("devPanelBtn").style.display = "none";
+  showPage("pageApp");
+}
+$("logoutBtn").onclick = () => { setSession(null); showPage("pageAuth"); $("banScreen").classList.remove("show"); $("maintScreen").classList.remove("show"); };
+
+/* ================= DEVELOPER PAGE ================= */
+$("devPanelBtn").onclick = async () => {
+  await mergeCloudToLocal();
+  await refreshMaintUI();
+  renderDevTable();
+  showPage("pageDev");
+};
+$("devBackBtn").onclick = () => showPage("pageApp");
+$("devSyncBtn").onclick = async () => {
+  await mergeCloudToLocal();
+  await refreshMaintUI();
+  renderDevTable();
+  $("devMsg").textContent = "Sync cloud selesai"; $("devMsg").className = "status ok";
+};
+
+/* ---------- Maintenance control UI ---------- */
+let maintOnDev = false;
+async function refreshMaintUI() {
+  let on = loadMaintLocal();
+  const cloud = await cloudGetMaint();
+  if (cloud !== null) on = cloud;
+  maintOnDev = on;
+  const btn = $("devMaintBtn");
+  btn.classList.toggle("on", on);
+  btn.textContent = `Server Maintenance: ${on ? "ON" : "OFF"}`;
+  $("devMaintMsg").textContent = on
+    ? "Status: MAINTENANCE ON — hanya DEVELOPER boleh masuk"
+    : "Status: Server Online (Normal)";
+  $("devMaintMsg").className = "status " + (on ? "warn" : "ok");
+}
+
+$("devMaintBtn").onclick = async () => {
+  maintOnDev = !maintOnDev;
+  saveMaintLocal(maintOnDev);
+  await cloudSetMaint(maintOnDev);
+  const btn = $("devMaintBtn");
+  btn.classList.toggle("on", maintOnDev);
+  btn.textContent = `Server Maintenance: ${maintOnDev ? "ON" : "OFF"}`;
+  $("devMaintMsg").textContent = maintOnDev
+    ? "Status: MAINTENANCE ON — hanya DEVELOPER boleh masuk"
+    : "Status: Server Online (Normal)";
+  $("devMaintMsg").className = "status " + (maintOnDev ? "warn" : "ok");
+};
+
+/* ---------- Table & Ban/Role ---------- */
+function renderDevTable() {
+  const users = loadUsers(); const tbody = $("devTableBody"); tbody.innerHTML = "";
+  Object.values(users).sort((a, b) => Number(a.id) - Number(b.id)).forEach(u => {
+    const tr = document.createElement("tr");
+    const isBanned = u.banned && u.banned.until > Date.now();
+    const status = isBanned ? "BANNED" : "AKTIF";
+    const color = isBanned ? "#ffa198" : "#7ee787";
+    tr.innerHTML = `<td style="font-family:monospace;color:#58a6ff;">${u.id}</td><td>${u.username}</td><td>${u.role || "MEMBER"}</td><td style="color:${color};font-weight:700;">${status}</td><td><button class="gray" data-un="${u.username}" type="button">Unban</button></td>`;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll("button[data-un]").forEach(btn => {
+    btn.onclick = async () => {
+      const users = loadUsers(); const un = btn.dataset.un;
+      if (users[un]) {
+        users[un].banned = null; saveUsers(users); await cloudSetAccount(users[un]);
+        $("devMsg").textContent = `Ban dibuka untuk ${un}`; $("devMsg").className = "status ok";
+        renderDevTable();
+      }
+    };
+  });
+}
+
+$("devBanBtn").onclick = async () => {
+  const target = $("devTarget").value.trim(); const days = parseInt($("devBanDays").value, 10);
+  const reason = $("devBanReason").value.trim() || "Menyalahgunakan sistem"; const msg = $("devMsg");
+  if (!target) { msg.textContent = "Masukkan username atau ID"; msg.className = "status err"; return; }
+  if (!days || days < 1) { msg.textContent = "Tempoh mesti 1 hari atau lebih"; msg.className = "status err"; return; }
+  await mergeCloudToLocal();
+  const acc = await findAccountByUserOrId(target);
+  if (!acc) { msg.textContent = "Akaun tidak dijumpai (semak Sync Cloud / ejaan username/ID)"; msg.className = "status err"; return; }
+  if ((acc.role || "").toUpperCase() === "DEVELOPER") { msg.textContent = "Tidak boleh ban akaun DEVELOPER"; msg.className = "status err"; return; }
+  const users = loadUsers();
+  users[acc.username] = acc;
+  users[acc.username].banned = { until: Date.now() + days * 86400000, days, reason };
+  saveUsers(users); await cloudSetAccount(users[acc.username]);
+  msg.textContent = `${acc.username} (ID ${acc.id}) diban ${days} hari - ${reason}`; msg.className = "status ok";
+  renderDevTable();
+};
+
+$("devUnbanBtn").onclick = async () => {
+  const target = $("devTarget").value.trim(); const msg = $("devMsg");
+  if (!target) { msg.textContent = "Masukkan username atau ID"; msg.className = "status err"; return; }
+  await mergeCloudToLocal();
+  const acc = await findAccountByUserOrId(target);
+  if (!acc) { msg.textContent = "Akaun tidak dijumpai"; msg.className = "status err"; return; }
+  const users = loadUsers(); users[acc.username] = acc; users[acc.username].banned = null;
+  saveUsers(users); await cloudSetAccount(users[acc.username]);
+  msg.textContent = `Ban dibuka untuk ${acc.username} (ID ${acc.id})`; msg.className = "status ok";
+  renderDevTable();
+};
+
+$("devSetRoleBtn").onclick = async () => {
+  const target = $("devRoleTarget").value.trim(); const role = $("devRoleSelect").value; const msg = $("devRoleMsg");
+  if (!target) { msg.textContent = "Masukkan username atau ID"; msg.className = "status err"; return; }
+  await mergeCloudToLocal();
+  const acc = await findAccountByUserOrId(target);
+  if (!acc) { msg.textContent = "Akaun tidak dijumpai"; msg.className = "status err"; return; }
+  if ((acc.role || "").toUpperCase() === "DEVELOPER" && role !== "DEVELOPER") {
+    msg.textContent = "Role DEVELOPER tidak boleh diturunkan"; msg.className = "status err"; return;
+  }
+  const users = loadUsers(); users[acc.username] = acc; users[acc.username].role = role;
+  saveUsers(users); await cloudSetAccount(users[acc.username]);
+  msg.textContent = `Role ${acc.username} (ID ${acc.id}) ditukar ke ${role}`; msg.className = "status ok";
+  renderDevTable();
+};
+
+/* ROBOT AI */
+const ROBOT_TOPICS = {
+  register: `<b>Langkah Register:</b><br>1. Tekan tab <b>Register</b> di kad login.<br>2. Masukkan username (min 3 aksara) dan password.<br>3. Tekan <b>Daftar Akaun</b>.<br>4. Anda akan dapat <b>ID Rawak 8-digit</b>.<br>5. Log masuk dengan akaun tersebut.`,
+  login: `<b>Langkah Login:</b><br>1. Pastikan di tab <b>Login</b>.<br>2. Masukkan <b>username</b> dan <b>password</b>.<br>3. Tekan <b>Log Masuk</b>.<br>4. Jika akaun diban, skrin <b>ACC ANDA KENA BANNED</b> akan muncul.`,
+  pair: `<b>Cara Pairing:</b><br>1. Fon A tekan <b>Saya Fon A</b>, kod 6 aksara muncul.<br>2. Tekan <b>Copy Kod</b>.<br>3. Fon B tekan <b>Saya Fon B</b>, tampal kod, tekan <b>Pair</b>.<br>4. Fon B tekan <b>Hidupkan Kamera</b>.<br>5. Fon A dapat melihat kamera Fon B.`,
+  lock: `<b>Lock &amp; Torch:</b><br>• <b>Torchlight</b> - hidupkan lampu suluh kamera belakang Fon B.<br>• <b>Lock Device</b> - tetapkan PIN di bahagian 4, tekan Lock Device.<br>• Fon B akan dipaparkan skrin PIN penuh dan kamera tidak dilihat di Fon B.<br>• Buka kunci dengan PIN yang sama.`
+};
+function animateRobotMouth() {
+  const mouth = $("robotMouth"); if (!mouth) return; let step = 0;
+  const timer = setInterval(() => {
+    step++;
+    if (step % 2 === 0) { mouth.setAttribute("y", "70"); mouth.setAttribute("height", "3"); }
+    else { mouth.setAttribute("y", "68"); mouth.setAttribute("height", "6"); }
+    if (step > 14) { clearInterval(timer); mouth.setAttribute("y", "70"); mouth.setAttribute("height", "3"); }
+  }, 90);
+}
+function speakHai() { $("robotBubble").classList.add("show"); animateRobotMouth(); setTimeout(() => $("robotBubble").classList.remove("show"), 1400); }
+let robotOpenedOnce = false;
+$("robotFab").onclick = () => {
+  speakHai(); $("robotModal").classList.add("show"); $("robotSpeech").textContent = "HAI!";
+  if (!robotOpenedOnce) { setRobotTopic("register"); robotOpenedOnce = true; }
+  setTimeout(() => { $("robotSpeech").textContent = "Saya robot pembantu Camera Gate."; }, 900);
+};
+$("robotClose").onclick = () => $("robotModal").classList.remove("show");
+function setRobotTopic(topic) {
+  $("robotMsg").innerHTML = ROBOT_TOPICS[topic] || "";
+  document.querySelectorAll(".robot-topic button").forEach(b => b.classList.toggle("active", b.dataset.topic === topic));
+}
+document.querySelectorAll(".robot-topic button").forEach(b => { b.onclick = () => setRobotTopic(b.dataset.topic); });
+
+/* SELF TEST */
+let stStream = null, stFacing = "environment", stTorchOn = false, stLockOn = false, stPin = "0000";
+$("stStartCamBtn").onclick = async () => {
+  try {
+    if (stStream) stStream.getTracks().forEach(t => t.stop());
+    stStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: stFacing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    $("stPreview").srcObject = stStream; $("stPreview").style.display = "block"; await $("stPreview").play();
+    $("stStatus").textContent = `kamera ujian aktif (${stFacing === "user" ? "depan" : "belakang"})`; $("stStatus").className = "status live";
+    $("stStartCamBtn").disabled = true; $("stStopCamBtn").disabled = false;
+  } catch (e) { $("stStatus").textContent = "gagal: " + e.message; $("stStatus").className = "status err"; }
+};
+$("stStopCamBtn").onclick = () => {
+  if (stStream) { stStream.getTracks().forEach(t => t.stop()); stStream = null; }
+  $("stPreview").srcObject = null; $("stPreview").style.display = "none";
+  $("stStatus").textContent = "kamera ujian dimatikan"; $("stStatus").className = "status";
+  $("stStartCamBtn").disabled = false; $("stStopCamBtn").disabled = true;
+};
+$("stTorchBtn").onclick = async () => {
+  if (!stStream) { $("stStatus").textContent = "Hidupkan kamera ujian dahulu"; $("stStatus").className = "status err"; return; }
+  const track = stStream.getVideoTracks()[0]; if (!track) return;
+  stTorchOn = !stTorchOn;
+  try {
+    await track.applyConstraints({ advanced: [{ torch: stTorchOn }] });
+    $("stTorchBtn").classList.toggle("on", stTorchOn); $("stTorchBtn").textContent = `Torchlight: ${stTorchOn ? "ON" : "OFF"}`;
+    $("stStatus").textContent = `Torchlight ${stTorchOn ? "ON" : "OFF"}`; $("stStatus").className = "status ok";
+  } catch (e) { stTorchOn = false; $("stStatus").textContent = "Torchlight tidak disokong: " + e.message; $("stStatus").className = "status err"; }
+};
+$("stLockBtn").onclick = () => {
+  stLockOn = !stLockOn; $("stLockBtn").classList.toggle("on", stLockOn); $("stLockBtn").textContent = `Lock Device: ${stLockOn ? "ON" : "OFF"}`;
+  if (stLockOn) { lockPinB = stPin; lockDeviceB(true); } else lockDeviceB(false);
+};
+
+/* CAMERA GATE */
+let role = null, peer = null, conn = null, myCode = null;
+const CODE_PREFIX = "cg23-"; const CODE_LEN = 6;
+const RTC_CONFIG = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+function genCode() { const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < CODE_LEN; i++) c += chars[Math.floor(Math.random() * chars.length)]; return c; }
+function peerIdFromCode(code) { return CODE_PREFIX + code.toUpperCase(); }
+let wakeLock = null;
+async function requestWakeLock() { try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } } catch (e) {} }
+
+function startFonA() { role = "A"; $("modePanel").classList.add("hide"); $("panelA").classList.remove("hide"); createHost(); }
+function createHost() {
+  if (peer) { try { peer.destroy(); } catch(e){} peer = null; }
+  if (conn) { try { conn.close(); } catch(e){} conn = null; }
+  clearRemote(); myCode = genCode(); const id = peerIdFromCode(myCode);
+  $("pairCodeA").textContent = myCode; $("copyCodeBtn").disabled = false; $("codeStatus").textContent = "menyambung broker..."; $("codeStatus").className = "status";
+  peer = new Peer(id, { debug: 1 });
+  peer.on("open", () => { $("codeStatus").textContent = "kod aktif - copy dan masukkan di Fon B"; $("codeStatus").className = "status ok"; });
+  peer.on("connection", (c) => { conn = c; setupConnA(c); });
+  peer.on("call", (call) => {
+    call.answer();
+    call.on("stream", (stream) => {
+      const v = $("remoteVideo"); v.srcObject = stream; v.style.display = "block"; v.play().catch(() => {});
+      $("remoteStatus").textContent = "stream Fon B aktif"; $("remoteStatus").className = "status live";
+      $("remoteStopBtn").disabled = false; $("torchBtn").disabled = false; $("lockDeviceBtn").disabled = false; $("setPinBtn").disabled = false;
+      window._callA = call;
+    });
+    call.on("close", () => clearRemote());
+  });
+  peer.on("error", (err) => { if (err.type === "unavailable-id") createHost(); else { $("codeStatus").textContent = "ralat: " + err.type; $("codeStatus").className = "status err"; } });
+  peer.on("disconnected", () => { if (peer && !peer.destroyed) peer.reconnect(); });
+}
+function setupConnA(c) {
+  c.on("open", () => { $("remoteStatus").textContent = "Fon B paired - menunggu kamera..."; $("remoteStatus").className = "status ok"; });
+  c.on("data", (data) => {
+    if (!data || typeof data !== "object") return; const t = data.type;
+    if (t === "camera_on") { $("remoteStatus").textContent = `Fon B kamera on (${data.facing})`; $("remoteStatus").className = "status ok"; }
+    else if (t === "camera_off") clearRemote();
+    else if (t === "torch_status") { $("torchBtn").classList.toggle("on", !!data.on); $("torchBtn").textContent = `Torchlight: ${data.on ? "ON" : "OFF"}`; }
+    else if (t === "lock_status") { $("lockDeviceBtn").classList.toggle("on", !!data.on); $("lockDeviceBtn").textContent = `Lock Device: ${data.on ? "ON" : "OFF"}`; }
+    else if (t === "bg") { $("remoteStatus").textContent = "Fon B di latar belakang - stream berjalan"; $("remoteStatus").className = "status warn"; }
+    else if (t === "resume") { $("remoteStatus").textContent = "stream Fon B aktif"; $("remoteStatus").className = "status live"; }
+    else if (t === "status") { $("remoteStatus").textContent = data.msg; $("remoteStatus").className = "status"; }
+  });
+  c.on("close", () => { clearRemote(); $("remoteStatus").textContent = "Fon B terputus"; $("remoteStatus").className = "status err"; });
+}
+let torchOnA = false, lockOnA = false, currentPin = "0000";
+function clearRemote() {
+  const v = $("remoteVideo"); if (v.srcObject) { v.srcObject.getTracks().forEach(t => t.stop()); v.srcObject = null; }
+  v.style.display = "none"; $("remoteStopBtn").disabled = true; $("torchBtn").disabled = true; $("lockDeviceBtn").disabled = true; $("setPinBtn").disabled = true;
+  $("torchBtn").classList.remove("on"); $("torchBtn").textContent = "Torchlight: OFF";
+  $("lockDeviceBtn").classList.remove("on"); $("lockDeviceBtn").textContent = "Lock Device: OFF";
+  torchOnA = false; lockOnA = false; $("remoteStatus").textContent = "stream dihentikan"; $("remoteStatus").className = "status";
+  if (window._callA) { try { window._callA.close(); } catch(e){} window._callA = null; }
+}
+
+function startFonB() { role = "B"; $("modePanel").classList.add("hide"); $("panelB").classList.remove("hide"); bindVisibilityB(); setupLockOverlayB(); }
+function tryPairB() {
+  const code = $("pairInputB").value.trim().toUpperCase();
+  if (code.length !== CODE_LEN) { $("pairStatusB").textContent = "kod mesti 6 aksara"; $("pairStatusB").className = "status err"; return; }
+  $("pairStatusB").textContent = "menyambung..."; $("pairStatusB").className = "status";
+  if (peer) { try { peer.destroy(); } catch(e){} peer = null; }
+  peer = new Peer(undefined, { debug: 1 });
+  peer.on("open", () => {
+    const targetId = peerIdFromCode(code); conn = peer.connect(targetId, { reliable: true });
+    conn.on("open", () => { $("pairStatusB").textContent = "pairing berjaya - hidupkan kamera"; $("pairStatusB").className = "status ok"; $("bStartBtn").disabled = false; startHeartbeatB(); });
+    conn.on("data", (data) => {
+      if (!data || typeof data !== "object") return;
+      if (data.type === "remote_stop") { stopBCamera(); $("pairStatusB").textContent = "dihentikan oleh Fon A"; $("pairStatusB").className = "status"; }
+      else if (data.type === "remote_facing") { bFacing = data.facing; updateBFacingUI(); if (bStream) startBCamera(); }
+      else if (data.type === "torch") setTorchB(!!data.on);
+      else if (data.type === "lock_device") { if (data.on) { if (data.pin) lockPinB = data.pin; lockDeviceB(true); } else lockDeviceB(false); }
+      else if (data.type === "set_pin") { lockPinB = data.pin || lockPinB; renderLockDots(0); $("pinLengthHint").textContent = `${lockPinB.length} digit`; if (conn && conn.open) conn.send({ type: "lock_status", on: lockActiveB }); }
+    });
+    conn.on("close", () => { $("pairStatusB").textContent = "sambungan tertutup"; $("pairStatusB").className = "status err"; stopBCamera(); });
+  });
+  peer.on("error", (err) => {
+    if (err.type === "peer-unavailable") { $("pairStatusB").textContent = "kod tidak dijumpai"; $("pairStatusB").className = "status err"; }
+    else { $("pairStatusB").textContent = "ralat: " + err.type; $("pairStatusB").className = "status err"; }
+  });
+}
+
+let bStream = null, bFacing = "environment", heartbeatTimerB = null, bCall = null;
+let silentCtx = null, audioKeepaliveTrack = null, bTorchSupported = false, bTorchOn = false;
+let lockActiveB = false, lockPinB = "0000", lockEntry = "";
+function updateBFacingUI() { $("bFrontBtn").classList.toggle("active", bFacing === "user"); $("bBackBtn").classList.toggle("active", bFacing === "environment"); }
+
+async function startBCamera() {
+  try {
+    if (bStream) bStream.getTracks().forEach(t => t.stop());
+    bStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: bFacing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } }, audio: false });
+    $("bPreview").srcObject = bStream; $("bPreview").style.display = "block"; await $("bPreview").play();
+    const track = bStream.getVideoTracks()[0]; bTorchSupported = false; bTorchOn = false;
+    try { bTorchSupported = !!track.getCapabilities().torch; } catch (e) {}
+    $("bTorchStatus").textContent = bTorchSupported ? "Torchlight: tersedia" : "Torchlight: tidak disokong";
+    $("bTorchStatus").className = bTorchSupported ? "status ok" : "status warn";
+    $("bStatus").textContent = `kamera Fon B aktif (${bFacing === "user" ? "depan" : "belakang"})`; $("bStatus").className = "status live";
+    $("bStartBtn").disabled = true; $("bStopBtn").disabled = false; updateBFacingUI();
+    await requestWakeLock(); startSilentAudio(); sendCameraOn(); startMediaCall();
+  } catch (e) { $("bStatus").textContent = "gagal: " + e.message; $("bStatus").className = "status err"; }
+}
+function stopBCamera() {
+  stopMediaCall(); stopSilentAudio();
+  if (bStream) { bStream.getTracks().forEach(t => t.stop()); bStream = null; }
+  $("bPreview").srcObject = null; $("bPreview").style.display = "none";
+  $("bStatus").textContent = "kamera Fon B dimatikan"; $("bStatus").className = "status";
+  $("bStartBtn").disabled = !conn || !conn.open; $("bStopBtn").disabled = true;
+  $("bFrontBtn").classList.remove("active"); $("bBackBtn").classList.remove("active");
+  $("bTorchStatus").textContent = "Torchlight: tiada"; $("bTorchStatus").className = "status";
+  bTorchSupported = false; bTorchOn = false; sendCameraOff();
+}
+async function setTorchB(on) {
+  if (!bStream) { $("bTorchStatus").textContent = "Torchlight: kamera belum dihidupkan"; $("bTorchStatus").className = "status err"; return; }
+  if (bFacing !== "environment") { $("bTorchStatus").textContent = "Torchlight hanya kamera belakang"; $("bTorchStatus").className = "status warn"; if (conn && conn.open) conn.send({ type: "torch_status", on: false }); return; }
+  const track = bStream.getVideoTracks()[0]; if (!track) return;
+  try {
+    await track.applyConstraints({ advanced: [{ torch: on }] });
+    bTorchOn = on; $("bTorchStatus").textContent = `Torchlight: ${on ? "ON" : "OFF"}`; $("bTorchStatus").className = on ? "status live" : "status ok";
+    if (conn && conn.open) conn.send({ type: "torch_status", on });
+  } catch (e) { $("bTorchStatus").textContent = "Torchlight gagal: " + e.message; $("bTorchStatus").className = "status err"; if (conn && conn.open) conn.send({ type: "torch_status", on: false }); }
+}
+
+function setupLockOverlayB() {
+  $("lockKeypad").addEventListener("click", (e) => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    if (btn.id === "lockClearBtn" || btn.id === "lockClearAll") { lockEntry = ""; renderLockDots(0); $("lockError").textContent = ""; return; }
+    if (btn.id === "lockBackBtn") { lockEntry = lockEntry.slice(0, -1); renderLockDots(lockEntry.length); return; }
+    const num = btn.dataset.num;
+    if (num !== undefined) { if (lockEntry.length >= lockPinB.length) return; lockEntry += num; renderLockDots(lockEntry.length); $("lockError").textContent = ""; if (lockEntry.length === lockPinB.length) tryUnlockB(); }
+  });
+  $("lockSubmitBtn").onclick = () => tryUnlockB();
+  document.addEventListener("keydown", (e) => {
+    if (!lockActiveB) return;
+    if (/^\d$/.test(e.key)) { if (lockEntry.length < lockPinB.length) { lockEntry += e.key; renderLockDots(lockEntry.length); if (lockEntry.length === lockPinB.length) tryUnlockB(); } e.preventDefault(); }
+    else if (e.key === "Backspace") { lockEntry = lockEntry.slice(0, -1); renderLockDots(lockEntry.length); e.preventDefault(); }
+    else if (e.key === "Enter") { tryUnlockB(); e.preventDefault(); }
+  });
+}
+function renderLockDots(n) {
+  const dots = $("lockPinDots"); dots.innerHTML = "";
+  const total = lockPinB.length || 4;
+  for (let i = 0; i < total; i++) { const d = document.createElement("span"); d.className = "pin-dot" + (i < n ? " on" : ""); dots.appendChild(d); }
+}
+function tryUnlockB() {
+  if (!lockActiveB) return;
+  if (lockEntry.length !== lockPinB.length) { $("lockError").textContent = "Masukkan " + lockPinB.length + " digit"; return; }
+  if (lockEntry === lockPinB) {
+    $("lockError").textContent = ""; $("lockError").style.color = "#7ee787";
+    lockActiveB = false; $("lockOverlay").classList.remove("show"); lockEntry = "";
+    if (conn && conn.open) conn.send({ type: "lock_status", on: false });
+    if (bStream) { $("bPreview").srcObject = bStream; $("bPreview").style.display = "block"; }
+    $("stLockBtn").classList.remove("on"); $("stLockBtn").textContent = "Lock Device: OFF";
+  } else {
+    $("lockError").textContent = "PIN salah - cuba lagi"; $("lockError").style.color = "#ffa198";
+    Array.from($("lockPinDots").children).forEach(d => d.classList.add("err"));
+    setTimeout(() => { lockEntry = ""; renderLockDots(0); }, 600);
+  }
+}
+function lockDeviceB(on) {
+  lockActiveB = on; lockEntry = "";
+  if (on) {
+    $("lockOverlay").classList.add("show"); $("bPreview").style.display = "none"; stopSilentAudio();
+    renderLockDots(0); $("pinLengthHint").textContent = `${lockPinB.length} digit`; $("lockError").textContent = "";
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    $("lockOverlay").classList.remove("show");
+    if (bStream) { $("bPreview").srcObject = bStream; $("bPreview").style.display = "block"; }
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  if (conn && conn.open) conn.send({ type: "lock_status", on });
+}
+
+function startMediaCall() {
+  if (!bStream || !peer) return;
+  if (bCall) { try { bCall.close(); } catch(e){} bCall = null; }
+  const targetId = peerIdFromCode($("pairInputB").value.trim().toUpperCase());
+  bCall = peer.call(targetId, bStream);
+  bCall.on("close", () => { bCall = null; });
+  bCall.on("error", (e) => { $("bStatus").textContent = "call ralat: " + e; $("bStatus").className = "status err"; });
+}
+function stopMediaCall() { if (bCall) { try { bCall.close(); } catch(e){} bCall = null; } }
+function sendCameraOn() { if (conn && conn.open) conn.send({ type: "camera_on", facing: bFacing }); }
+function sendCameraOff() { if (conn && conn.open) conn.send({ type: "camera_off" }); }
+
+function startSilentAudio() {
+  try {
+    if (!silentCtx) silentCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (silentCtx.state === "suspended") silentCtx.resume();
+    if (!window._osc) { const osc = silentCtx.createOscillator(); const gain = silentCtx.createGain(); gain.gain.value = 0.0001; osc.frequency.value = 20; osc.connect(gain); gain.connect(silentCtx.destination); osc.start(); window._osc = osc; }
+    if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: "Camera Gate", artist: "Fon B", album: "Camera Gate" });
+  } catch (e) {}
+}
+function stopSilentAudio() {
+  try {
+    if (window._osc) { window._osc.stop(); window._osc.disconnect(); window._osc = null; }
+    if (silentCtx) { silentCtx.close().catch(()=>{}); silentCtx = null; }
+    if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+  } catch (e) {}
+}
+function startHeartbeatB() { if (heartbeatTimerB) clearInterval(heartbeatTimerB); heartbeatTimerB = setInterval(() => { if (conn && conn.open) conn.send({ type: "heartbeat" }); }, 1000); }
+function bindVisibilityB() {
+  document.addEventListener("visibilitychange", async () => {
+    if (!conn || !conn.open) return;
+    if (document.visibilityState === "hidden") conn.send({ type: "bg" });
+    else { conn.send({ type: "resume" }); await requestWakeLock(); if (bStream) { const live = bStream.getVideoTracks().some(t => t.readyState === "live"); if (!live) retryCameraB(); else startMediaCall(); } }
+  });
+  window.addEventListener("pagehide", () => { if (conn && conn.open) conn.send({ type: "bg" }); });
+  window.addEventListener("pageshow", () => { if (conn && conn.open) conn.send({ type: "resume" }); });
+}
+async function retryCameraB() { for (let i = 0; i < 5; i++) { try { await startBCamera(); return; } catch (e) { await new Promise(r => setTimeout(r, 3000)); } } }
+
+/* FON A self camera */
+let selfStream = null, selfFacing = "environment";
+async function startSelfCamera() {
+  try {
+    if (selfStream) selfStream.getTracks().forEach(t => t.stop());
+    selfStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: selfFacing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    $("selfPreview").srcObject = selfStream; $("selfPreview").style.display = "block"; await $("selfPreview").play();
+    $("selfStatus").textContent = `kamera sendiri aktif (${selfFacing === "user" ? "depan" : "belakang"})`; $("selfStatus").className = "status live";
+    $("selfStartBtn").disabled = true; $("selfStopBtn").disabled = false;
+    $("selfFrontBtn").classList.toggle("active", selfFacing === "user"); $("selfBackBtn").classList.toggle("active", selfFacing === "environment");
+  } catch (e) { $("selfStatus").textContent = "gagal: " + e.message; $("selfStatus").className = "status err"; }
+}
+function stopSelfCamera() {
+  if (selfStream) { selfStream.getTracks().forEach(t => t.stop()); selfStream = null; }
+  $("selfPreview").srcObject = null; $("selfPreview").style.display = "none";
+  $("selfStatus").textContent = "kamera sendiri dimatikan"; $("selfStatus").className = "status";
+  $("selfStartBtn").disabled = false; $("selfStopBtn").disabled = true;
+  $("selfFrontBtn").classList.remove("active"); $("selfBackBtn").classList.remove("active");
+}
+
+/* BINDINGS */
+$("pickA").onclick = startFonA;
+$("pickB").onclick = startFonB;
+$("newCodeBtn").onclick = () => createHost();
+$("copyCodeBtn").onclick = () => { if (!myCode) return; navigator.clipboard.writeText(myCode).then(() => { $("codeStatus").textContent = "kod dicopy: " + myCode; $("codeStatus").className = "status ok"; }); };
+$("selfFrontBtn").onclick = () => { selfFacing = "user"; if (selfStream) startSelfCamera(); else updateSelfFacingUI(); };
+$("selfBackBtn").onclick = () => { selfFacing = "environment"; if (selfStream) startSelfCamera(); else updateSelfFacingUI(); };
+$("selfStartBtn").onclick = startSelfCamera;
+$("selfStopBtn").onclick = stopSelfCamera;
+function updateSelfFacingUI() { $("selfFrontBtn").classList.toggle("active", selfFacing === "user"); $("selfBackBtn").classList.toggle("active", selfFacing === "environment"); }
+$("remoteFrontBtn").onclick = () => { if (conn && conn.open) conn.send({ type: "remote_facing", facing: "user" }); };
+$("remoteBackBtn").onclick = () => { if (conn && conn.open) conn.send({ type: "remote_facing", facing: "environment" }); };
+$("remoteStopBtn").onclick = () => { if (conn && conn.open) conn.send({ type: "remote_stop" }); clearRemote(); };
+$("torchBtn").onclick = () => { torchOnA = !torchOnA; if (conn && conn.open) conn.send({ type: "torch", on: torchOnA }); $("torchBtn").classList.toggle("on", torchOnA); $("torchBtn").textContent = `Torchlight: ${torchOnA ? "ON" : "OFF"}`; };
+$("lockDeviceBtn").onclick = () => { lockOnA = !lockOnA; if (conn && conn.open) conn.send({ type: "lock_device", on: lockOnA, pin: currentPin }); $("lockDeviceBtn").classList.toggle("on", lockOnA); $("lockDeviceBtn").textContent = `Lock Device: ${lockOnA ? "ON" : "OFF"}`; };
+$("setPinBtn").onclick = () => { const pin = $("pinInputA").value.trim(); if (!/^\d{4,8}$/.test(pin)) { $("pinStatusA").textContent = "PIN mesti 4-8 digit"; $("pinStatusA").className = "status err"; return; } currentPin = pin; if (conn && conn.open) conn.send({ type: "set_pin", pin }); $("pinStatusA").textContent = `PIN ditetapkan (${pin.length} digit)`; $("pinStatusA").className = "status ok"; $("pinInputA").value = ""; };
+$("pairBtnB").onclick = tryPairB;
+$("pairInputB").addEventListener("keydown", (e) => { if (e.key === "Enter") tryPairB(); });
+$("bFrontBtn").onclick = () => { bFacing = "user"; updateBFacingUI(); if (bStream) startBCamera(); };
+$("bBackBtn").onclick = () => { bFacing = "environment"; updateBFacingUI(); if (bStream) startBCamera(); };
+$("bStartBtn").onclick = startBCamera;
+$("bStopBtn").onclick = stopBCamera;
+
+/* AUTO LOGIN + MAINT CHECK */
+(async function initSession() {
+  if (cloudEnabled) await mergeCloudToLocal();
+  let maintOn = loadMaintLocal();
+  const cloudMaint = await cloudGetMaint();
+  if (cloudMaint !== null) { maintOn = cloudMaint; saveMaintLocal(maintOn); }
+
+  const u = currentUser();
+  if (!u) { showPage("pageAuth"); return; }
+  if (u.banned && u.banned.until > Date.now()) { showBanScreen(u.banned); showPage("pageAuth"); return; }
+
+  const role = (u.role || "MEMBER").toUpperCase();
+  if (maintOn && role !== "DEVELOPER") {
+    showMaintScreen(true);
+    showPage("pageAuth");
+    return;
+  }
+  enterApp(u);
+})();
+</script>
 </body>
 </html>
